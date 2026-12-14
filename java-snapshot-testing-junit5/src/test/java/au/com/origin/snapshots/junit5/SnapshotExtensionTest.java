@@ -16,6 +16,12 @@ class SnapshotExtensionTest {
     assertThat(SnapshotExtension.hasMultipleTestCases(SingleTestMethod.class)).isFalse();
   }
 
+  @Test
+  void detectsInheritedTestMethodsWithoutJunitInternals() {
+    assertThat(SnapshotExtension.hasMultipleTestCases(TestClassWithInheritedMethod.class))
+        .isTrue();
+  }
+
   static class MultipleTestMethods {
     @Test
     void first() {}
@@ -27,5 +33,15 @@ class SnapshotExtensionTest {
   static class SingleTestMethod {
     @Test
     void only() {}
+  }
+
+  static class TestClassWithInheritedMethod extends TestClassWithBaseMethod {
+    @Test
+    void declaredTest() {}
+  }
+
+  static class TestClassWithBaseMethod {
+    @Test
+    void inheritedTest() {}
   }
 }
