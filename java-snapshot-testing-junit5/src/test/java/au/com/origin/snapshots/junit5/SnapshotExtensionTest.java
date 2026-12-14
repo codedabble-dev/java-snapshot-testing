@@ -22,6 +22,12 @@ class SnapshotExtensionTest {
         .isTrue();
   }
 
+  @Test
+  void detectsMultipleTestMethodsWhenAllAreInherited() {
+    assertThat(SnapshotExtension.hasMultipleTestCases(TestClassWithOnlyInheritedMethods.class))
+        .isTrue();
+  }
+
   static class MultipleTestMethods {
     @Test
     void first() {}
@@ -43,5 +49,10 @@ class SnapshotExtensionTest {
   static class TestClassWithBaseMethod {
     @Test
     void inheritedTest() {}
+
+    @Test
+    void anotherInheritedTest() {}
   }
+
+  static class TestClassWithOnlyInheritedMethods extends TestClassWithBaseMethod {}
 }
