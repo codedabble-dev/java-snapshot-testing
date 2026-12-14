@@ -18,8 +18,7 @@ class SnapshotExtensionTest {
 
   @Test
   void detectsInheritedTestMethodsWithoutJunitInternals() {
-    assertThat(SnapshotExtension.hasMultipleTestCases(TestClassWithInheritedMethod.class))
-        .isTrue();
+    assertThat(SnapshotExtension.hasMultipleTestCases(TestClassWithInheritedMethod.class)).isTrue();
   }
 
   @Test

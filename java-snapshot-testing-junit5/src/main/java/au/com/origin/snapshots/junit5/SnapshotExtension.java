@@ -64,10 +64,7 @@ public class SnapshotExtension
    * @return
    */
   private boolean shouldFailOnOrphans(ExtensionContext context) {
-    return context
-        .getTestClass()
-        .map(SnapshotExtension::hasMultipleTestCases)
-        .orElse(true);
+    return context.getTestClass().map(SnapshotExtension::hasMultipleTestCases).orElse(true);
   }
 
   static boolean hasMultipleTestCases(Class<?> testClass) {
