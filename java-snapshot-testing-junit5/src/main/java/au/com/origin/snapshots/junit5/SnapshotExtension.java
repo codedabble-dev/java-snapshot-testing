@@ -8,8 +8,15 @@ import au.com.origin.snapshots.config.SnapshotConfigInjector;
 import au.com.origin.snapshots.exceptions.SnapshotMatchException;
 import au.com.origin.snapshots.logging.LoggingHelper;
 import au.com.origin.snapshots.utils.ReflectionUtils;
-import java.lang.reflect.Field;
+import java.lang.annotation.Annotation;
+import java.lang.reflect.AnnotatedElement;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.Parameter;
+import java.util.HashSet;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.extension.AfterAllCallback;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
 import org.junit.jupiter.api.extension.BeforeEachCallback;
@@ -17,8 +24,6 @@ import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.ParameterContext;
 import org.junit.jupiter.api.extension.ParameterResolutionException;
 import org.junit.jupiter.api.extension.ParameterResolver;
-import org.junit.jupiter.engine.descriptor.ClassBasedTestDescriptor;
-import org.junit.jupiter.engine.descriptor.ClassTestDescriptor;
 
 @Slf4j
 public class SnapshotExtension
@@ -59,28 +64,89 @@ public class SnapshotExtension
    * @return
    */
   private boolean shouldFailOnOrphans(ExtensionContext context) {
-    try {
-      Field field = context.getClass().getSuperclass().getDeclaredField("testDescriptor");
-      field.setAccessible(true);
-      Object testDescriptor = field.get(context);
-      if (testDescriptor instanceof ClassTestDescriptor) { // Junit 5.3.2
-        ClassTestDescriptor classTestDescriptor = (ClassTestDescriptor) testDescriptor;
-        return classTestDescriptor.getChildren().size() > 1;
-      } else if (testDescriptor instanceof ClassBasedTestDescriptor) { // Junit 5.7.2
-        ClassBasedTestDescriptor classTestDescriptor = (ClassBasedTestDescriptor) testDescriptor;
-        return classTestDescriptor.getChildren().size() > 1;
+    return context
+        .getTestClass()
+        .map(SnapshotExtension::hasMultipleTestCases)
+        .orElse(true);
+  }
+
+  static boolean hasMultipleTestCases(Class<?> testClass) {
+    Set<String> testMethods = new HashSet<>();
+    for (Class<?> current = testClass;
+        current != null && current != Object.class;
+        current = current.getSuperclass()) {
+      for (Method method : current.getDeclaredMethods()) {
+        if (isTestMethod(method)) {
+          testMethods.add(methodSignature(method));
+        }
       }
-    } catch (Exception e) {
-      log.error(
-          "FAILED: (Java Snapshot Testing) Unable to get JUnit5 ClassTestDescriptor or ClassBasedTestDescriptor!\n"
-              + "Ensure you are using Junit5 >= 5.3.2\n"
-              + "This may be due to JUnit5 changing their private api as we use reflection to access it\n"
-              + "Log a support ticket https://github.com/codedabble-dev/java-snapshot-testing/issues and supply your JUnit5 version\n"
-              + "Setting failOnOrphans=true as this is the safest option."
-              + "This means that running a test alone (say from the IDE) will fail the snapshot, you need to run the entire class.",
-          e);
+      for (Class<?> nestedClass : current.getDeclaredClasses()) {
+        if (nestedClass.isAnnotationPresent(Nested.class)) {
+          testMethods.add(nestedClass.getName());
+        }
+      }
+      for (Class<?> interfaceClass : current.getInterfaces()) {
+        addTestMethodsFromInterface(interfaceClass, testMethods);
+      }
     }
-    return true;
+    return testMethods.size() > 1;
+  }
+
+  private static void addTestMethodsFromInterface(
+      Class<?> interfaceClass, Set<String> testMethods) {
+    for (Method method : interfaceClass.getDeclaredMethods()) {
+      if (isTestMethod(method)) {
+        testMethods.add(methodSignature(method));
+      }
+    }
+    for (Class<?> superInterface : interfaceClass.getInterfaces()) {
+      addTestMethodsFromInterface(superInterface, testMethods);
+    }
+  }
+
+  private static boolean isTestMethod(Method method) {
+    if (Modifier.isStatic(method.getModifiers())) {
+      return false;
+    }
+    return isTestAnnotation(method);
+  }
+
+  private static boolean isTestAnnotation(AnnotatedElement element) {
+    for (Annotation annotation : element.getAnnotations()) {
+      if (isTestAnnotationType(annotation.annotationType(), new HashSet<>())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static boolean isTestAnnotationType(
+      Class<? extends Annotation> annotationType, Set<Class<? extends Annotation>> visited) {
+    if (!visited.add(annotationType)) {
+      return false;
+    }
+    String annotationName = annotationType.getName();
+    if (annotationName.equals("org.junit.jupiter.api.Test")
+        || annotationName.equals("org.junit.jupiter.api.RepeatedTest")
+        || annotationName.equals("org.junit.jupiter.params.ParameterizedTest")
+        || annotationName.equals("org.junit.jupiter.api.TestFactory")
+        || annotationName.equals("org.junit.jupiter.api.TestTemplate")) {
+      return true;
+    }
+    for (Annotation annotation : annotationType.getAnnotations()) {
+      if (isTestAnnotationType(annotation.annotationType(), visited)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static String methodSignature(Method method) {
+    StringBuilder signature = new StringBuilder(method.getName());
+    for (Parameter parameter : method.getParameters()) {
+      signature.append('|').append(parameter.getType().getName());
+    }
+    return signature.toString();
   }
 
   @Override
