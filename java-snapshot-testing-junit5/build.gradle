@@ -6,7 +6,6 @@ dependencies {
     implementation project(':java-snapshot-testing-core')
 
     compileOnly "org.junit.jupiter:junit-jupiter-api:${project.junit5Version}"
-    compileOnly "org.junit.jupiter:junit-jupiter-engine:${project.junit5Version}"
 
     testImplementation "org.slf4j:slf4j-simple:${project.slf4jVersion}"
     testImplementation "org.assertj:assertj-core:${project.assertjVersion}"
